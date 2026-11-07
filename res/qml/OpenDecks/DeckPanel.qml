@@ -51,7 +51,8 @@ Item {
     Mixxx.ControlProxy { id: fx3; group: "[EffectRack1_EffectUnit3]"; key: "group_" + root.group + "_enable" }
     Mixxx.ControlProxy { id: fx4; group: "[EffectRack1_EffectUnit4]"; key: "group_" + root.group + "_enable" }
 
-    OD.TempoFader {
+    // Outer edge: filter (user, 2026-11-06), then tempo, then the content.
+    OD.FilterFader {
         anchors.left: parent.left
         anchors.leftMargin: OD.Tokens.s.s2
         deckNumber: root.deckNumber
@@ -59,9 +60,17 @@ Item {
         y: OD.Tokens.s.s2
     }
 
-    ColumnLayout {
+    OD.TempoFader {
         anchors.left: parent.left
         anchors.leftMargin: OD.Tokens.s.s2 + OD.Tokens.layout.wTempo + OD.Tokens.s.s2
+        deckNumber: root.deckNumber
+        height: parent.height - 2 * OD.Tokens.s.s2
+        y: OD.Tokens.s.s2
+    }
+
+    ColumnLayout {
+        anchors.left: parent.left
+        anchors.leftMargin: OD.Tokens.s.s2 + 2 * (OD.Tokens.layout.wTempo + OD.Tokens.s.s2)
         spacing: OD.Tokens.s.s2
         width: OD.Tokens.layout.wContent
         y: OD.Tokens.s.s2
@@ -125,7 +134,7 @@ Item {
                         font.letterSpacing: OD.Tokens.tracking(OD.Tokens.fs.display, OD.Tokens.ls.tight)
                         font.pixelSize: OD.Tokens.fs.display
                         font.weight: OD.Tokens.fw.semibold
-                        fontSizeMode: Text.HorizontalFit // -12:34 would not fit 196 px
+                        fontSizeMode: Text.HorizontalFit // -12:34 would not fit wTime
                         height: OD.Tokens.layout.hTimerow
                         horizontalAlignment: Text.AlignLeft
                         // The 64 px digits sit on a 48 px line (ink is ~45 px).
@@ -220,6 +229,7 @@ Item {
 
             OD.Badge {
                 text: "SYNC"
+                width: (OD.Tokens.layout.wContent - 2 * OD.Tokens.s.s2) / 3
                 on: sync.value > 0
                 onColor: root.accent
                 tappable: true
@@ -227,6 +237,7 @@ Item {
             }
             OD.Badge {
                 text: "VINYL"
+                width: (OD.Tokens.layout.wContent - 2 * OD.Tokens.s.s2) / 3
                 on: vinyl.value > 0
                 onColor: root.accent
                 tappable: true
@@ -234,6 +245,7 @@ Item {
             }
             OD.Badge {
                 text: "KEY LOCK"
+                width: (OD.Tokens.layout.wContent - 2 * OD.Tokens.s.s2) / 3
                 on: keylock.value > 0
                 onColor: root.accent
                 tappable: true

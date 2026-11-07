@@ -16,7 +16,10 @@ Rectangle {
     property string xLabel: ""
     property string yLabel: ""
     property bool remoteTouched: false
+    // X runs right to left (deck 2, matching its mirrored touchpad).
+    property bool mirrored: false
     readonly property bool touched: finger.pressed || remoteTouched
+    readonly property real shownX: mirrored ? 1 - xValue : xValue
 
     signal moved(real x, real y)
     signal pressed()
@@ -61,7 +64,7 @@ Rectangle {
         opacity: root.active ? 0.22 : 0
         radius: 80
         width: 160
-        x: root.xValue * root.width - 80
+        x: root.shownX * root.width - 80
         y: (1 - root.yValue) * root.height - 80
 
         Behavior on opacity {
@@ -74,7 +77,7 @@ Rectangle {
         height: parent.height
         opacity: root.touched ? 0.5 : 0.25
         width: 1
-        x: root.xValue * root.width
+        x: root.shownX * root.width
     }
     Rectangle {
         color: root.accent
@@ -92,7 +95,7 @@ Rectangle {
         opacity: root.touched || root.active ? 1 : 0.5
         radius: 22
         width: 44
-        x: root.xValue * root.width - 22
+        x: root.shownX * root.width - 22
         y: (1 - root.yValue) * root.height - 22
     }
 
@@ -124,7 +127,8 @@ Rectangle {
         id: area
 
         function report(point) {
-            const nx = Math.min(1, Math.max(0, point.x / width));
+            const px = Math.min(1, Math.max(0, point.x / width));
+            const nx = root.mirrored ? 1 - px : px;
             const ny = Math.min(1, Math.max(0, 1 - point.y / height));
             root.moved(nx, ny);
         }

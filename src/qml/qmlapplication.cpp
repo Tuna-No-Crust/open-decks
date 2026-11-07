@@ -177,6 +177,13 @@ QmlApplication::QmlApplication(
         m_openDecksControls.push_back(std::make_unique<ControlObject>(
                 ConfigKey(openDecks, QStringLiteral("vinyl%1").arg(deck))));
     }
+    // Deck 2's FX pad runs right to left (X = 0 at the right edge): the
+    // gamepad mapping's "Mirror the right touchpad" setting, published by its
+    // script so the pad on screen matches the trackpad. 1 until the script
+    // says otherwise, as that is the mapping's default.
+    m_openDecksControls.push_back(std::make_unique<ControlObject>(
+            ConfigKey(openDecks, QStringLiteral("fx_mirror_right"))));
+    m_openDecksControls.back()->set(1);
 
     // Open Decks fork: the window / taskbar icon (the classic UI sets its own
     // from the compiled-in resource; the QML app reads the resource tree).
