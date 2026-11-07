@@ -48,8 +48,8 @@
 //   A stick that is holding the platter when the tap comes keeps jogging
 //   until it is back at rest. Combos: press one while holding another and
 //   both are armed (A+B = low and mid together). The armed controls light
-//   up on screen ([OpenDecks] pick, bits: 1 low, 2 mid, 4 high, 8 fader). L2
-//   and R2 do nothing; the filter is on the touch screen.
+//   up on screen ([OpenDecks] pick, bits: 1 low, 2 mid, 4 high, 8 fader). The
+//   filter is on the touch screen.
 //   The sticks spring back, so they move a fader/knob at a speed set by how
 //   far they're pushed (on a curve, for fine slow fades), and letting go
 //   leaves it where it is. Slamming a stick from rest to the edge jumps
@@ -57,8 +57,15 @@
 //   FX XY pads                  the controller's touchpads play the FX screen's
 //   pads: a finger on the Steam Deck's left / right trackpad (or the left /
 //   right half of a DualSense touchpad) is a finger on deck 1's / deck 2's pad.
+//   Deck 2's runs mirrored by default (mirrorRightTouchpad): X rises from
+//   right to left, the outer edge in.
 //   Touch = effect on, slide = X (the effect's parameter) and Y (wet), lift =
 //   off unless Hold is on; the pad on screen follows the finger.
+//   FX by trigger               L2 = deck 1's pad, R2 = deck 2's (user, 2026-11-06:
+//   for pads without touchpads, or FX while a stick rides a fader): squeezing
+//   is a finger sliding up the pad's diagonal, from bottom left (X and Y at
+//   0) to top right (both at 1); letting go lifts it. A touchpad finger on the
+//   same deck wins while it's down.
 //
 // Browse layout (Library, Settings):
 //   Tracks                      left stick or D-pad up / down (the further the
@@ -116,7 +123,12 @@ GamepadDJ.kSettingFallbacks = {
     pickHoldMs: 1500,
     cueHoldMs: 250,
     touchpadShowsFx: false,
+    triggerFx: true,
+    mirrorRightTouchpad: true,
 };
+// Triggers as FX pads: down past kTriggerOn, up below kTriggerOff.
+GamepadDJ.kTriggerOn = 0.08;
+GamepadDJ.kTriggerOff = 0.04;
 // A slam must reach this far out within slamMs of leaving the dead zone.
 GamepadDJ.kSlamReach = 0.9;
 
@@ -634,7 +646,6 @@ GamepadDJ.TouchPads = class {
     constructor() {
         // Per finger slot (touchpad-major): the deck index it's playing, or -1.
         this.deckOfSlot = new Array(GamepadDJ.kMaxTouchpads * GamepadDJ.kMaxFingers).fill(-1);
-        this.touching = [false, false];
     }
 
     // fingers: [{down, x, y}] per slot, x/y 0..1 with y down-positive.
@@ -670,39 +681,113 @@ GamepadDJ.TouchPads = class {
         for (const deck of [0, 1]) {
             const slot = next.indexOf(deck);
             if (slot < 0) {
-                if (this.touching[deck]) {
-                    this.touching[deck] = false;
-                    engine.setValue("[OpenDecks]", `fx${deck + 1}_touch`, 0);
-                    if (GamepadDJ.setting("logJog")) {
-                        console.log(`Gamepad DJ: touchpad lifted from deck ${deck + 1}'s FX pad`);
-                    }
-                }
+                GamepadDJ.fxPads.set("touchpad", deck, null);
                 continue;
             }
             const finger = fingers[slot];
             // One touchpad shared by both decks: each half is a whole pad.
             const x = touchpads >= 2 ? finger.x :
                 Math.max(0, Math.min(1, (finger.x - (deck === 0 ? 0 : 0.5)) * 2));
-            const y = 1 - finger.y;
-            engine.setValue("[OpenDecks]", `fx${deck + 1}_x`, x);
-            engine.setValue("[OpenDecks]", `fx${deck + 1}_y`, y);
-            if (!this.touching[deck]) {
-                this.touching[deck] = true;
-                GamepadDJ.focus(deck);
-                if (GamepadDJ.setting("touchpadShowsFx")) {
-                    engine.setValue("[OpenDecks]", "tab", 2);
-                }
-                engine.setValue("[OpenDecks]", `fx${deck + 1}_touch`, 1);
-                if (GamepadDJ.setting("logJog")) {
-                    console.log(`Gamepad DJ: touchpad on deck ${deck + 1}'s FX pad ` +
-                        `at ${x.toFixed(2)}, ${y.toFixed(2)}`);
-                }
-            }
+            // Deck 2's pad can run from its outer edge inward (user, 2026-11-06:
+            // "dragging from right to left is 0 to 100"), mirroring deck 1's.
+            const mirror = deck === 1 && GamepadDJ.setting("mirrorRightTouchpad");
+            GamepadDJ.fxPads.set("touchpad", deck, {x: mirror ? 1 - x : x, y: 1 - finger.y});
         }
     }
 
     releaseAll() {
         this.update(0, []);
+    }
+};
+
+/**
+ * L2 / R2 as deck 1's / deck 2's FX pad (user, 2026-11-06): the squeeze is
+ * a finger sliding along the pad's diagonal, so both of the effect's axes
+ * rise together. After a screen change a trigger that is still squeezed has
+ * to be let go before it plays again, like the sticks.
+ */
+GamepadDJ.Triggers = class {
+    constructor() {
+        this.down = [false, false];
+        this.needsRest = [false, false];
+    }
+
+    update(values) {
+        for (const [deck, raw] of values.entries()) {
+            const value = GamepadDJ.setting("triggerFx") ? raw : 0;
+            if (this.needsRest[deck]) {
+                if (value >= GamepadDJ.kTriggerOff) {
+                    continue;
+                }
+                this.needsRest[deck] = false;
+            }
+            this.down[deck] = value >= (this.down[deck] ? GamepadDJ.kTriggerOff : GamepadDJ.kTriggerOn);
+            if (!this.down[deck]) {
+                GamepadDJ.fxPads.set("trigger", deck, null);
+                continue;
+            }
+            const t = Math.max(0, Math.min(1,
+                (value - GamepadDJ.kTriggerOn) / (1 - GamepadDJ.kTriggerOn)));
+            GamepadDJ.fxPads.set("trigger", deck, {x: t, y: t});
+        }
+    }
+
+    releaseAll() {
+        for (const deck of [0, 1]) {
+            this.needsRest[deck] = this.needsRest[deck] || this.down[deck];
+            this.down[deck] = false;
+            GamepadDJ.fxPads.set("trigger", deck, null);
+        }
+    }
+};
+
+/**
+ * Where the controller's virtual finger is on each deck's FX pad, from the
+ * touchpads and the triggers, written to [OpenDecks] fxN_touch / fxN_x /
+ * fxN_y. A touchpad finger wins over the trigger; handing over from one to
+ * the other while both are down moves the finger without lifting it, so a
+ * held effect doesn't drop out.
+ */
+GamepadDJ.FxPads = class {
+    constructor() {
+        this.from = {touchpad: [null, null], trigger: [null, null]};
+        this.touching = [false, false];
+        this.written = [null, null];
+    }
+
+    set(source, deck, pos) {
+        this.from[source][deck] = pos;
+        const at = this.from.touchpad[deck] || this.from.trigger[deck];
+        const name = this.from.touchpad[deck] ? "touchpad" : "trigger";
+        if (!at) {
+            if (this.touching[deck]) {
+                this.touching[deck] = false;
+                this.written[deck] = null;
+                engine.setValue("[OpenDecks]", `fx${deck + 1}_touch`, 0);
+                if (GamepadDJ.setting("logJog")) {
+                    console.log(`Gamepad DJ: ${source} lifted from deck ${deck + 1}'s FX pad`);
+                }
+            }
+            return;
+        }
+        const last = this.written[deck];
+        if (!last || last.x !== at.x || last.y !== at.y) {
+            this.written[deck] = at;
+            engine.setValue("[OpenDecks]", `fx${deck + 1}_x`, at.x);
+            engine.setValue("[OpenDecks]", `fx${deck + 1}_y`, at.y);
+        }
+        if (!this.touching[deck]) {
+            this.touching[deck] = true;
+            GamepadDJ.focus(deck);
+            if (GamepadDJ.setting("touchpadShowsFx")) {
+                engine.setValue("[OpenDecks]", "tab", 2);
+            }
+            engine.setValue("[OpenDecks]", `fx${deck + 1}_touch`, 1);
+            if (GamepadDJ.setting("logJog")) {
+                console.log(`Gamepad DJ: ${name} on deck ${deck + 1}'s FX pad ` +
+                    `at ${at.x.toFixed(2)}, ${at.y.toFixed(2)}`);
+            }
+        }
     }
 };
 
@@ -914,6 +999,7 @@ GamepadDJ.releaseAll = function() {
         GamepadDJ.bumperAction[bit] = "done";
     }
     GamepadDJ.touchPads.releaseAll();
+    GamepadDJ.triggers.releaseAll();
 };
 
 // --- Lifecycle and input -----------------------------------------------
@@ -929,6 +1015,11 @@ GamepadDJ.init = function(id) {
     // older ones just don't show it.
     GamepadDJ.hasPickControl = Boolean(engine.makeConnection("[OpenDecks]", "pick", () => {}));
     GamepadDJ.picks.show();
+    // The pad on screen mirrors deck 2 with the touchpad (builds from
+    // 2026-11-06 on have the control; older ones keep the pad unmirrored).
+    if (engine.makeConnection("[OpenDecks]", "fx_mirror_right", () => {})) {
+        engine.setValue("[OpenDecks]", "fx_mirror_right", GamepadDJ.setting("mirrorRightTouchpad") ? 1 : 0);
+    }
     GamepadDJ.decks = [
         // Cue is on the bumpers, the picks on the face buttons. Vinyl mode,
         // sync, loops and FX on/off are on the touch UI and touchpads (seldom
@@ -942,7 +1033,9 @@ GamepadDJ.init = function(id) {
             GamepadDJ.deckOfButton[bit] = index;
         }
     }
+    GamepadDJ.fxPads = new GamepadDJ.FxPads();
     GamepadDJ.touchPads = new GamepadDJ.TouchPads();
+    GamepadDJ.triggers = new GamepadDJ.Triggers();
     // Vinyl mode is a badge on the touch UI ([OpenDecks] vinylN, QML builds
     // from 2026-10-26 on); older builds lack the control and keep it off.
     for (const jog of GamepadDJ.jogs) {
@@ -1006,7 +1099,6 @@ GamepadDJ.incomingData = function(data, length) {
             `right r=${r(axis(2), axis(3))} buttons=${buttons.toString(16)}`);
     }
 
-    // L2 and R2 (axes 4 and 5) do nothing.
     const sticks = [[axis(0), axis(1)], [axis(2), axis(3)]];
     if (GamepadDJ.browsing) {
         // Browse layout: the sticks scroll lists (only up/down counts).
@@ -1015,6 +1107,8 @@ GamepadDJ.incomingData = function(data, length) {
         }
     } else {
         GamepadDJ.picks.update(sticks);
+        // L2 / R2 (axes 4 and 5) play the FX pads along their diagonal.
+        GamepadDJ.triggers.update([axis(4), axis(5)]);
     }
 
     if (version >= 2 && length >= GamepadDJ.kReportSize && !GamepadDJ.browsing) {

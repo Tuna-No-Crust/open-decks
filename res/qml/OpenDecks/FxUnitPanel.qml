@@ -271,6 +271,12 @@ Rectangle {
         }
     }
     Mixxx.ControlProxy {
+        id: mirrorRight
+
+        group: "[OpenDecks]"
+        key: "fx_mirror_right"
+    }
+    Mixxx.ControlProxy {
         id: padX
 
         group: "[OpenDecks]"
@@ -378,6 +384,9 @@ Rectangle {
             Layout.fillWidth: true
             accent: root.accent
             active: root.active
+            // Deck 2 follows the mapping's "Mirror the right touchpad"
+            // (builds without the control: mirrored, the mapping's default).
+            mirrored: root.deckNumber === 2 && (!mirrorRight.initialized || mirrorRight.value > 0)
             remoteTouched: padTouch.value > 0
             xLabel: root.effect?.xLabel ?? ""
             xValue: root.xPos

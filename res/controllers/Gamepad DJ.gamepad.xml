@@ -139,13 +139,27 @@
                 <description>On a playing deck a bumper only cues (back to the cue point, stopped) after being held this long, so brushing it does nothing. A stopped deck cues on the press. 0 = cue on the press always.</description>
             </option>
         </group>
-        <group label="Touchpads (FX pads)">
+        <group label="Touchpads and triggers (FX pads)">
+            <option
+                variable="mirrorRightTouchpad"
+                type="boolean"
+                default="true"
+                label="Mirror the right touchpad">
+                <description>Deck 2's touchpad (the Steam Deck's right trackpad, or the right half of a DualSense touchpad) runs from the outer edge in: dragging right to left raises the effect's X control, mirroring deck 1. Off = left to right on both.</description>
+            </option>
             <option
                 variable="touchpadShowsFx"
                 type="boolean"
                 default="false"
                 label="Touching a touchpad shows the FX screen">
                 <description>A finger on the controller's touchpad plays the FX screen's XY pad for its deck. With this on, the touch also switches the screen to the FX tab so the pad is visible. Off by default: thumbs rest on the Steam Deck's trackpads.</description>
+            </option>
+            <option
+                variable="triggerFx"
+                type="boolean"
+                default="true"
+                label="L2 / R2 play the FX pads">
+                <description>Squeezing L2 (deck 1) or R2 (deck 2) is a finger sliding up the FX pad's diagonal: both of the effect's controls rise together, and letting go lifts the finger. A touchpad finger on the same deck wins.</description>
             </option>
         </group>
         <group label="Debug">
