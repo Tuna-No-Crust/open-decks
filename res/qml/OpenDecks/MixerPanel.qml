@@ -1,7 +1,7 @@
 import QtQuick 2.12
 import "." as OD
 
-// Bottom of the centre column on Perform (480 x 400): both channels, the
+// Bottom of the centre column on Perform (416 x 400): both channels, the
 // locking crossfader and the cue level. No fill, no frame: the readouts and
 // faders sit directly on the ground.
 Item {
@@ -12,12 +12,12 @@ Item {
 
     OD.ChannelStrip {
         deckNumber: 1
-        x: OD.Tokens.s.s4
+        x: OD.Tokens.s.s2
         y: OD.Tokens.s.s2
     }
     OD.ChannelStrip {
         anchors.right: parent.right
-        anchors.rightMargin: OD.Tokens.s.s4
+        anchors.rightMargin: OD.Tokens.s.s2
         deckNumber: 2
         y: OD.Tokens.s.s2
     }

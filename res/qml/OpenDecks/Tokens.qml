@@ -83,15 +83,15 @@ QtObject {
     // --- layout: every key of "layout", camelCased, times scale
     // (named layout, not L: QML property names cannot start upper-case)
     readonly property var layout: ({
-        wFrame: 1280 * scale, hFrame: 800 * scale, wZone: 400 * scale, wMixer: 480 * scale,
+        wFrame: 1280 * scale, hFrame: 800 * scale, wZone: 432 * scale, wMixer: 480 * scale,
         hTopbar: 100 * scale, hUtility: 44 * scale, hTab: 56 * scale, wTab: 112 * scale,
         hLane: 104 * scale, hWave: 72 * scale, hOverview: 16 * scale, hTag: 20 * scale,
         wFlag: 18 * scale, hFlag: 16 * scale, wLooplabel: 56 * scale, hLaneCompact: 56 * scale,
-        hWaveCompact: 40 * scale, wTempo: 56 * scale, hTempoTrack: 424 * scale, wContent: 316 * scale,
-        hTextblock: 56 * scale, hTimerow: 48 * scale, wTime: 196 * scale, wStatus: 96 * scale,
+        hWaveCompact: 40 * scale, wTempo: 56 * scale, hTempoTrack: 424 * scale, wContent: 284 * scale,
+        hTextblock: 56 * scale, hTimerow: 48 * scale, wTime: 164 * scale, wStatus: 96 * scale,
         hBpmrow: 44 * scale, hModule: 176 * scale, wBadge: 100 * scale, hTransport: 56 * scale,
-        wPlay: 148 * scale, wCue: 104 * scale, wPfl: 48 * scale, wPad: 76 * scale,
-        hPad: 60 * scale, wLoop: 44 * scale, wCh: 216 * scale, wReadouts: 144 * scale,
+        wPlay: 124 * scale, wCue: 96 * scale, wPfl: 48 * scale, wPad: 68 * scale,
+        hPad: 60 * scale, wLoop: 40 * scale, wCh: 192 * scale, wReadouts: 120 * scale,
         wFader: 64 * scale, hFader: 244 * scale, hHandle: 44 * scale, hXfader: 56 * scale,
         wXlabel: 44 * scale, wXtrack: 248 * scale, wLock: 88 * scale, wCllabel: 96 * scale,
         wCltrack: 232 * scale, dot: 6 * scale, notch: 8 * scale, glyphS: 16 * scale,
