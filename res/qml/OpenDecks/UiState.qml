@@ -46,7 +46,21 @@ QtObject {
         group: "[Master]"
         key: "headGain"
     }
-    Component.onCompleted: headGain.parameter = 0.3
+    // Keys are shown in Camelot everywhere, so sort them that way too
+    // (user, 2026-11-08: "add sort by key"): Mixxx sorts the KEY column in
+    // the order of the key notation, which is Traditional by default (C, Am,
+    // G, Em…). Lancelot (KeyUtils::KeyNotation 3) = Camelot: 1A, 1B, 2A…
+    // The control isn't saved, so the classic UI keeps its own notation;
+    // deck key texts then arrive as "8A", which camelot.js passes through.
+    readonly property Mixxx.ControlProxy keyNotation: Mixxx.ControlProxy {
+        group: "[Library]"
+        key: "key_notation"
+    }
+    readonly property int kKeyNotationLancelot: 3
+    Component.onCompleted: {
+        headGain.parameter = 0.3;
+        keyNotation.value = kKeyNotationLancelot;
+    }
 
     // A short on-screen notice, shown by the app shell's toast.
     signal notice(string message, color accent)
