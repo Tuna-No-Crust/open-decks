@@ -72,8 +72,12 @@
 //                               stick is pushed, the faster the list moves)
 //   Playlists                   right stick up / down
 //   Load the highlighted track  L1 = deck 1, R1 = deck 2 (the sides of their cue);
-//                               A = an empty deck, else one that isn't playing
+//                               tap A = an empty deck, else one that isn't playing
 //                               (never onto a playing deck: the UI refuses it)
+//   Preview in the headphones   hold A (previewHoldMs): the highlighted track
+//                               plays from its cue point in the preview player
+//                               until A comes up; meanwhile the left stick is
+//                               its jog (turn = scrub, held still = paused)
 //
 // The focused deck is the one tapped on the touchscreen, else the last deck
 // used from the controller.
@@ -122,6 +126,7 @@ GamepadDJ.kSettingFallbacks = {
     slamMs: 80,
     pickHoldMs: 1500,
     cueHoldMs: 250,
+    previewHoldMs: 250,
     touchpadShowsFx: false,
     triggerFx: true,
     mirrorRightTouchpad: true,
@@ -316,6 +321,74 @@ GamepadDJ.Jog = class {
         }
         if (GamepadDJ.setting("logJog")) {
             console.log(`Gamepad DJ: deck ${this.deck} release after ${this.turnsThisGrab.toFixed(2)} turns`);
+        }
+    }
+};
+
+/**
+ * The left stick as the Library preview's jog while A is held (user,
+ * 2026-11-08). Same grab / hold / release as a deck's jog, but every grab
+ * scrubs, playing or not: engine.scratchEnable only knows [ChannelN], so this
+ * drives the preview player's scratch2 itself. Every kPreviewTickMs the turns
+ * since the last tick become a rate (1 = normal speed at secondsPerTurn per
+ * turn), smoothed; a stick held still on the rim brings it to 0 (a hand on
+ * the record), letting go hands back to normal playback.
+ */
+GamepadDJ.kPreviewGroup = "[PreviewDeck1]";
+GamepadDJ.kPreviewTickMs = 10;
+GamepadDJ.kPreviewSmoothing = 0.3;
+GamepadDJ.PreviewJog = class extends GamepadDJ.Jog {
+    constructor() {
+        super(1);
+        this.group = GamepadDJ.kPreviewGroup;
+        this.pending = 0;
+        this.rate = 0;
+        this.timer = 0;
+    }
+
+    grab(angle) {
+        this.grabbed = true;
+        this.anchored = true;
+        this.lastAngle = angle;
+        this.turnsThisGrab = 0;
+        this.pending = 0;
+        this.rate = 0;
+        engine.setValue(this.group, "scratch2", 0);
+        engine.setValue(this.group, "scratch2_enable", 1);
+        this.timer = engine.beginTimer(GamepadDJ.kPreviewTickMs, () => this.tick());
+        if (GamepadDJ.setting("logJog")) {
+            console.log("Gamepad DJ: preview grab");
+        }
+    }
+
+    turn(turns) {
+        this.turnsThisGrab += turns;
+        this.pending += turns;
+    }
+
+    tick() {
+        const target = this.pending * GamepadDJ.setting("secondsPerTurn") /
+            (GamepadDJ.kPreviewTickMs / 1000);
+        this.pending = 0;
+        this.rate += GamepadDJ.kPreviewSmoothing * (target - this.rate);
+        engine.setValue(this.group, "scratch2", this.rate);
+    }
+
+    release() {
+        this.cancelRelease();
+        if (!this.grabbed) {
+            return;
+        }
+        this.grabbed = false;
+        this.anchored = false;
+        if (this.timer) {
+            engine.stopTimer(this.timer);
+            this.timer = 0;
+        }
+        engine.setValue(this.group, "scratch2_enable", 0);
+        engine.setValue(this.group, "scratch2", 0);
+        if (GamepadDJ.setting("logJog")) {
+            console.log(`Gamepad DJ: preview release after ${this.turnsThisGrab.toFixed(2)} turns`);
         }
     }
 };
@@ -929,10 +1002,79 @@ GamepadDJ.browseButton = function(bit, pressed) {
         }
         break;
     case B.south:
+        GamepadDJ.previewButton(pressed);
+        break;
+    }
+};
+
+// A in the browse layout: a tap loads the highlighted track (on release), a
+// hold of previewHoldMs previews it in the headphones until A comes up
+// ([OpenDecks] preview; the Library screen does the loading and playing).
+// Builds without that control load on the press, as before.
+GamepadDJ.previewButton = function(pressed) {
+    if (!GamepadDJ.hasPreviewControl) {
         if (pressed) {
             GamepadDJ.loadSelectedAnywhere();
         }
-        break;
+        return;
+    }
+    if (pressed) {
+        GamepadDJ.cancelPreviewHold();
+        GamepadDJ.previewAction = "pending";
+        GamepadDJ.previewTimer = engine.beginTimer(GamepadDJ.setting("previewHoldMs"), () => {
+            GamepadDJ.previewTimer = 0;
+            if (GamepadDJ.previewAction === "pending") {
+                GamepadDJ.startPreview();
+            }
+        }, true);
+        return;
+    }
+    const action = GamepadDJ.previewAction;
+    GamepadDJ.cancelPreviewHold();
+    GamepadDJ.previewAction = "";
+    if (action === "pending") {
+        GamepadDJ.loadSelectedAnywhere();
+    } else if (action === "preview") {
+        GamepadDJ.stopPreview();
+    }
+};
+
+GamepadDJ.cancelPreviewHold = function() {
+    if (GamepadDJ.previewTimer) {
+        engine.stopTimer(GamepadDJ.previewTimer);
+        GamepadDJ.previewTimer = 0;
+    }
+};
+
+GamepadDJ.startPreview = function() {
+    GamepadDJ.previewAction = "preview";
+    engine.setValue("[OpenDecks]", "preview", 1);
+    GamepadDJ.followPreview(true);
+};
+
+GamepadDJ.stopPreview = function() {
+    engine.setValue("[OpenDecks]", "preview", 0);
+    GamepadDJ.followPreview(false);
+};
+
+// [OpenDecks] preview changed (A, or the preview button on screen): while it
+// is on the left stick is the preview's jog instead of the track list. A
+// stick pushed at the switch has to come back to rest first. Called both
+// directly and from the control's connection, so it ignores repeats.
+GamepadDJ.followPreview = function(on) {
+    if (on === GamepadDJ.previewOn) {
+        return;
+    }
+    GamepadDJ.previewOn = on;
+    console.log(`Gamepad DJ: preview ${on ? "on" : "off"}`);
+    if (on) {
+        GamepadDJ.listSticks[0].stop();
+        const [x, y] = GamepadDJ.lastSticks[0];
+        GamepadDJ.previewJog.waitForCentre =
+            Math.sqrt(x * x + y * y) >= GamepadDJ.setting("releaseRadius");
+    } else {
+        GamepadDJ.previewJog.release();
+        GamepadDJ.listSticks[0].reset();
     }
 };
 
@@ -983,6 +1125,12 @@ GamepadDJ.setScreen = function(tab) {
 // right now must come back to rest before they do anything again.
 GamepadDJ.releaseAll = function() {
     GamepadDJ.stopScroll();
+    GamepadDJ.cancelPreviewHold();
+    if (GamepadDJ.previewOn) {
+        GamepadDJ.stopPreview();
+    }
+    // Still held: its release belongs to nobody now.
+    GamepadDJ.previewAction = GamepadDJ.previewAction ? "done" : "";
     for (const list of GamepadDJ.listSticks) {
         list.reset();
     }
@@ -1007,6 +1155,14 @@ GamepadDJ.releaseAll = function() {
 GamepadDJ.init = function(id) {
     const B = GamepadDJ.Button;
     GamepadDJ.jogs = [new GamepadDJ.Jog(1), new GamepadDJ.Jog(2)];
+    GamepadDJ.previewJog = new GamepadDJ.PreviewJog();
+    GamepadDJ.lastSticks = [[0, 0], [0, 0]];
+    GamepadDJ.previewAction = ""; // A in the browse layout: "" | "pending" | "preview" | "done"
+    GamepadDJ.previewTimer = 0;
+    // Library preview (builds from 2026-11-08 on have the control).
+    GamepadDJ.previewOn = false;
+    GamepadDJ.hasPreviewControl = Boolean(engine.makeConnection("[OpenDecks]", "preview",
+        (v) => GamepadDJ.followPreview(v > 0)));
     // A / B / Y / X arm the sticks (user, 2026-11-05); see GamepadDJ.Picks.
     GamepadDJ.pickButton = {[B.south]: "low", [B.east]: "mid", [B.north]: "high", [B.west]: "fader"};
     GamepadDJ.pickMask = Object.keys(GamepadDJ.pickButton).reduce((m, b) => m | (1 << Number(b)), 0);
@@ -1100,11 +1256,16 @@ GamepadDJ.incomingData = function(data, length) {
     }
 
     const sticks = [[axis(0), axis(1)], [axis(2), axis(3)]];
+    GamepadDJ.lastSticks = sticks;
     if (GamepadDJ.browsing) {
-        // Browse layout: the sticks scroll lists (only up/down counts).
-        for (const [i, [, y]] of sticks.entries()) {
-            GamepadDJ.listSticks[i].update(y);
+        // Browse layout: the sticks scroll lists (only up/down counts); while
+        // A previews a track the left stick is its jog instead.
+        if (GamepadDJ.previewOn) {
+            GamepadDJ.previewJog.update(sticks[0][0], sticks[0][1]);
+        } else {
+            GamepadDJ.listSticks[0].update(sticks[0][1]);
         }
+        GamepadDJ.listSticks[1].update(sticks[1][1]);
     } else {
         GamepadDJ.picks.update(sticks);
         // L2 / R2 (axes 4 and 5) play the FX pads along their diagonal.

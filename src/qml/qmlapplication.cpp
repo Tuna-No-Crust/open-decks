@@ -184,6 +184,11 @@ QmlApplication::QmlApplication(
     m_openDecksControls.push_back(std::make_unique<ControlObject>(
             ConfigKey(openDecks, QStringLiteral("fx_mirror_right"))));
     m_openDecksControls.back()->set(1);
+    // Library preview: 1 while the track picked in the Library plays in the
+    // headphones from the preview player (held A on the gamepad, or the
+    // preview button on screen); 0 stops it.
+    m_openDecksControls.push_back(std::make_unique<ControlObject>(
+            ConfigKey(openDecks, QStringLiteral("preview"))));
 
     // Open Decks fork: the window / taskbar icon (the classic UI sets its own
     // from the compiled-in resource; the QML app reads the resource tree).

@@ -12,6 +12,7 @@
 #include "library/trackmodel.h"
 #include "library/treeitem.h"
 #include "library/treeitemmodel.h"
+#include "mixer/playerinfo.h"
 #include "mixer/playermanager.h"
 #include "moc_qmlrekordboxproxy.cpp"
 #include "qml/qmlconfigproxy.h"
@@ -421,6 +422,34 @@ void QmlRekordboxProxy::loadTrack(int row, int deck) {
 #else
     pLibrary->slotLoadTrackToPlayer(pTrack, group, false);
 #endif
+}
+
+int QmlRekordboxProxy::previewTrack(int row) {
+    QAbstractItemModel* pSource = m_pTracks->sourceModel();
+    auto* pTrackModel = dynamic_cast<TrackModel*>(pSource);
+    if (!pTrackModel || row < 0 || row >= pSource->rowCount()) {
+        return 0;
+    }
+    TrackPointer pTrack = pTrackModel->getTrack(pSource->index(row, 0));
+    if (!pTrack) {
+        emit error(tr("Track %1 could not be opened").arg(row + 1));
+        return 0;
+    }
+    const QString group = PlayerManager::groupForPreviewDeck(0);
+    const TrackPointer pLoaded = PlayerInfo::instance().getTrackInfo(group);
+    if (pLoaded && pLoaded->getLocation() == pTrack->getLocation()) {
+        return 2;
+    }
+    Library* pLibrary = QmlLibraryProxy::get();
+    if (!pLibrary) {
+        return 0;
+    }
+#ifdef __STEM__
+    pLibrary->slotLoadTrackToPlayer(pTrack, group, mixxx::StemChannelSelection(), false);
+#else
+    pLibrary->slotLoadTrackToPlayer(pTrack, group, false);
+#endif
+    return 1;
 }
 
 void QmlRekordboxProxy::addFolder(const QString& path) {

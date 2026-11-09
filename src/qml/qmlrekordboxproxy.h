@@ -112,6 +112,11 @@ class QmlRekordboxProxy : public QObject {
     /// Load the track at `row` of `tracks` into deck 1 or 2, keeping its
     /// rekordbox hot cues, memory cues and beatgrid.
     Q_INVOKABLE void loadTrack(int row, int deck);
+    /// Put the track at `row` into the preview player ([PreviewDeck1],
+    /// headphones only), stopped, with the same rekordbox data. Returns 0 if
+    /// it could not be opened, 1 if it is loading, 2 if that track is
+    /// already in the preview player (nothing is reloaded).
+    Q_INVOKABLE int previewTrack(int row);
     Q_INVOKABLE void addFolder(const QString& path);
     Q_INVOKABLE void removeFolder(const QString& path);
 

@@ -4,10 +4,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "." as OD
 
-// Library screen: slim waveforms, the rekordbox stick's playlists and a
-// search on the left, the track table on the right. Drag a track to the
-// left or right edge to load it to deck 1 / 2 (the drop zones appear while
-// dragging); tapping a row's deck buttons does the same without a drag.
+// Library screen: slim waveforms of the decks, a big one of the preview
+// player, the rekordbox stick's playlists and a search on the left, the
+// track table on the right. Drag a track to the left or right edge to load
+// it to deck 1 / 2 (the drop zones appear while dragging); tapping a row's
+// deck buttons does the same without a drag. Holding A on the gamepad, or
+// the PREVIEW button, plays the highlighted track in the headphones from its
+// cue point ([OpenDecks] preview); it follows the highlight while on. A tap
+// on a row loads it into the preview player (stopped) to show its waveform.
 Item {
     id: root
 
@@ -87,7 +91,94 @@ Item {
 
         onValueChanged: (v) => { if (v > 0) { root.movePlaylist(1); nextPlaylist.value = 0; } }
     }
-    Mixxx.ControlProxy { id: tabControl; group: "[OpenDecks]"; key: "tab" }
+    Mixxx.ControlProxy {
+        id: tabControl
+
+        group: "[OpenDecks]"
+        key: "tab"
+
+        // Leaving the Library stops a preview started by touch.
+        onValueChanged: (v) => { if (Math.round(v) !== 1 && previewControl.value > 0) previewControl.value = 0; }
+    }
+
+    // ---- Preview player ([PreviewDeck1], headphones only) ---------------
+    Mixxx.ControlProxy {
+        id: previewControl
+
+        group: "[OpenDecks]"
+        key: "preview"
+
+        onValueChanged: (v) => { if (v > 0) root.startPreview(); else root.stopPreview(); }
+    }
+    Mixxx.ControlProxy { id: previewPlay; group: "[PreviewDeck1]"; key: "play" }
+    Mixxx.ControlProxy { id: previewCueAndPlay; group: "[PreviewDeck1]"; key: "cue_gotoandplay" }
+    Mixxx.ControlProxy { id: headEnabled; group: "[Master]"; key: "headEnabled" }
+    readonly property var previewPlayer: Mixxx.PlayerManager.getPlayer("[PreviewDeck1]")
+    // A track is loading into the preview player and should start once it's in.
+    property bool previewPending: false
+
+    function startPreview() {
+        if (selectedRow < 0 || selectedRow >= rb.tracks.count) {
+            OD.UiState.notify("Highlight a track to preview it", OD.Tokens.textMuted);
+            previewControl.value = 0;
+            return;
+        }
+        if (headEnabled.value <= 0) {
+            OD.UiState.notify("No headphone output — pick one in Settings to hear previews", OD.Tokens.danger);
+        }
+        const result = rb.previewTrack(selectedRow);
+        if (result === 0) {
+            previewControl.value = 0;
+        } else if (result === 2) {
+            previewPending = false;
+            playPreviewFromCue();
+        } else {
+            previewPlay.value = 0;
+            previewPending = true;
+        }
+    }
+    // A tap on a row highlights it and puts it in the preview player, stopped,
+    // so its waveform shows (user, 2026-11-08: "you should be able to tap the
+    // song to load the preview"). While a preview plays, the highlight change
+    // switches the preview over instead (followTimer).
+    function tapRow(row) {
+        selectedRow = row;
+        if (previewControl.value <= 0) {
+            previewPending = false;
+            rb.previewTrack(row);
+        }
+    }
+    function stopPreview() {
+        previewPending = false;
+        followTimer.stop();
+        previewPlay.value = 0;
+    }
+    function playPreviewFromCue() {
+        previewCueAndPlay.value = 1;
+        previewCueAndPlay.value = 0;
+    }
+
+    Connections {
+        target: root.previewPlayer
+
+        function onTrackLoaded() {
+            if (root.previewPending && previewControl.value > 0) {
+                root.playPreviewFromCue();
+            }
+            root.previewPending = false;
+        }
+    }
+
+    // While previewing, a new highlight previews that track instead (after
+    // a short pause, so scrolling past tracks doesn't load each one).
+    Timer {
+        id: followTimer
+
+        interval: 350
+
+        onTriggered: if (previewControl.value > 0 && root.selectedRow >= 0) root.startPreview()
+    }
+    onSelectedRowChanged: if (previewControl.value > 0 && selectedRow >= 0) followTimer.restart()
 
     function moveSelection(step) {
         const count = rb.tracks.count;
@@ -165,6 +256,17 @@ Item {
                 compact: true
                 deckNumber: 2
             }
+        }
+
+        OD.PreviewLane {
+            Layout.bottomMargin: 4
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 4
+            previewing: previewControl.value > 0
+
+            onToggleRequested: previewControl.value = previewControl.value > 0 ? 0 : 1
         }
 
         RowLayout {
@@ -437,7 +539,7 @@ Item {
                             width: table.width
 
                             onLoadRequested: deck => root.loadTo(index, deck)
-                            onTapped: root.selectedRow = index
+                            onTapped: root.tapRow(index)
                             onDragStarted: (x, y) => {
                                 root.dragRow = index;
                                 root.dragTitle = model.title ?? "";

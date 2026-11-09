@@ -139,6 +139,17 @@
                 <description>On a playing deck a bumper only cues (back to the cue point, stopped) after being held this long, so brushing it does nothing. A stopped deck cues on the press. 0 = cue on the press always.</description>
             </option>
         </group>
+        <group label="Library preview (A)">
+            <option
+                variable="previewHoldMs"
+                type="integer"
+                min="100"
+                max="1000"
+                default="250"
+                label="Hold A to preview (ms)">
+                <description>In the Library, holding A this long plays the highlighted track in the headphones from its cue point until A comes up; the left stick scrubs it meanwhile. A shorter tap loads the track onto an empty or stopped deck.</description>
+            </option>
+        </group>
         <group label="Touchpads and triggers (FX pads)">
             <option
                 variable="mirrorRightTouchpad"
