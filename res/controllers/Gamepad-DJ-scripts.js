@@ -38,6 +38,14 @@
 //                               brush can't stop the track; tap while that side's
 //                               stick holds the platter = set the cue right there
 //   Vinyl mode / sync / loops   on the touch UI (deck panel badges and loop chips)
+//   On-screen buttons (Perform) D-pad = a cursor over the screen's buttons (user,
+//                               2026-11-12: touch optional except for sliders):
+//                               the first press shows it on the focused deck's
+//                               PLAY, the next ones step it. While it shows, A
+//                               presses the button under it (held like a finger:
+//                               CUE and hot cues stay down while A is), B hides
+//                               it, X / Y hide it and pick as usual. It hides
+//                               by itself after navHoldMs without a D-pad or A.
 //   Hot cues                    on screen (touch pads), not on the controller
 //   FX on / off                 the touchpads and the screen only
 //   Picks (user, 2026-11-05: "remove the L2 layer entirely, tapping ABXY
@@ -118,6 +126,10 @@ GamepadDJ.kPlaylistMs = {slowMs: 450, fastMs: 160};
 GamepadDJ.kPicks = ["low", "mid", "high", "fader"];
 // [OpenDecks] tab: 0 Perform, 1 Library, 2 FX, 3 Settings.
 GamepadDJ.kBrowseTabs = [1, 3];
+// Screens where the D-pad drives the on-screen cursor (FX next).
+GamepadDJ.kNavTabs = [0];
+// [OpenDecks] nav_move steps.
+GamepadDJ.kNavStep = {up: 1, down: 2, left: 3, right: 4};
 GamepadDJ.kFocusTracks = 3; // [Library] focused_widget: FocusWidget::TracksTable
 
 GamepadDJ.kSettingFallbacks = {
@@ -130,6 +142,7 @@ GamepadDJ.kSettingFallbacks = {
     touchpadShowsFx: false,
     triggerFx: true,
     mirrorRightTouchpad: true,
+    navHoldMs: 3000,
 };
 // Triggers as FX pads: down past kTriggerOn, up below kTriggerOff.
 GamepadDJ.kTriggerOn = 0.08;
@@ -1112,6 +1125,11 @@ GamepadDJ.cancelCueHold = function(bit) {
 // screen). Switching between the performance and the browse layout lets go
 // of everything the other one was doing.
 GamepadDJ.setScreen = function(tab) {
+    tab = Math.round(tab);
+    if (tab !== GamepadDJ.tab) {
+        GamepadDJ.tab = tab;
+        GamepadDJ.nav.hide(); // the cursor belongs to the screen it was on
+    }
     const browsing = GamepadDJ.kBrowseTabs.includes(Math.round(tab));
     if (browsing === GamepadDJ.browsing) {
         return;
@@ -1148,6 +1166,110 @@ GamepadDJ.releaseAll = function() {
     }
     GamepadDJ.touchPads.releaseAll();
     GamepadDJ.triggers.releaseAll();
+};
+
+// --- D-pad cursor over the on-screen buttons -----------------------------
+
+/**
+ * The D-pad as a cursor over the screen's buttons (user, 2026-11-12). The
+ * touch UI draws it and knows where the buttons are; this decides when it
+ * shows and what A does: while it shows, A presses the button under it
+ * instead of arming the low EQ. [OpenDecks] nav / nav_move / nav_press.
+ */
+GamepadDJ.Nav = class {
+    constructor(available) {
+        this.available = available;
+        this.on = false;
+        this.pressHeld = false; // A is down on a button
+        this.timer = 0;
+    }
+
+    // The D-pad does something on this screen.
+    here() {
+        return this.available && GamepadDJ.kNavTabs.includes(GamepadDJ.tab);
+    }
+
+    step(dir) {
+        if (!this.on) {
+            this.on = true;
+            engine.setValue("[OpenDecks]", "nav", 1);
+            console.log("Gamepad DJ: cursor shown");
+        } else {
+            engine.setValue("[OpenDecks]", "nav_move", dir);
+            engine.setValue("[OpenDecks]", "nav_move", 0);
+            console.log(`Gamepad DJ: cursor step ${dir}`);
+        }
+        this.keepAlive();
+    }
+
+    press(down) {
+        if (down) {
+            this.pressHeld = true;
+            engine.setValue("[OpenDecks]", "nav_press", 1);
+            console.log("Gamepad DJ: cursor press");
+            this.stopTimer(); // a held hot cue doesn't time out under the thumb
+        } else if (this.pressHeld) {
+            this.pressHeld = false;
+            engine.setValue("[OpenDecks]", "nav_press", 0);
+            this.keepAlive();
+        }
+    }
+
+    hide() {
+        this.press(false);
+        this.stopTimer();
+        if (this.on) {
+            this.on = false;
+            engine.setValue("[OpenDecks]", "nav", 0);
+            console.log("Gamepad DJ: cursor hidden");
+        }
+    }
+
+    keepAlive() {
+        this.stopTimer();
+        this.timer = engine.beginTimer(GamepadDJ.setting("navHoldMs"), () => {
+            this.timer = 0;
+            if (!this.pressHeld) {
+                this.hide();
+            }
+        }, true);
+    }
+
+    stopTimer() {
+        if (this.timer) {
+            engine.stopTimer(this.timer);
+            this.timer = 0;
+        }
+    }
+};
+
+// The performance layout's D-pad and face buttons while the cursor is in
+// play. True if the button was handled here.
+GamepadDJ.navButton = function(bit, pressed) {
+    const B = GamepadDJ.Button;
+    const nav = GamepadDJ.nav;
+    const steps = {
+        [B.dpadUp]: GamepadDJ.kNavStep.up, [B.dpadDown]: GamepadDJ.kNavStep.down,
+        [B.dpadLeft]: GamepadDJ.kNavStep.left, [B.dpadRight]: GamepadDJ.kNavStep.right,
+    };
+    if (steps[bit] !== undefined) {
+        if (pressed && nav.here()) {
+            nav.step(steps[bit]);
+        }
+        return true;
+    }
+    if (bit === B.south && (nav.pressHeld || (pressed && nav.on))) {
+        nav.press(pressed);
+        return true;
+    }
+    if (nav.on && pressed && bit === B.east) {
+        nav.hide();
+        return true;
+    }
+    if (nav.on && pressed && (bit === B.west || bit === B.north)) {
+        nav.hide(); // and pick as usual
+    }
+    return false;
 };
 
 // --- Lifecycle and input -----------------------------------------------
@@ -1213,6 +1335,10 @@ GamepadDJ.init = function(id) {
     // Follow the touch UI's screen. The classic UI has no [OpenDecks] tab, so
     // it keeps the performance layout.
     GamepadDJ.browsing = false;
+    GamepadDJ.tab = 0;
+    // The D-pad cursor needs a build with [OpenDecks] nav (2026-11-12).
+    GamepadDJ.nav = new GamepadDJ.Nav(Boolean(engine.makeConnection("[OpenDecks]", "nav", () => {})));
+    GamepadDJ.nav.hide();
     const tabConn = engine.makeConnection("[OpenDecks]", "tab", (v) => GamepadDJ.setScreen(v));
     if (tabConn) {
         tabConn.trigger();
@@ -1294,7 +1420,9 @@ GamepadDJ.incomingData = function(data, length) {
     const B = GamepadDJ.Button;
     // A pick press starts a new pick unless a pick button was already held
     // (a combo); buttons pressed together in one report all join it.
-    let newPick = !((buttons ^ changed) & GamepadDJ.pickMask);
+    const heldPicks = (buttons ^ changed) & GamepadDJ.pickMask &
+        (GamepadDJ.nav.pressHeld ? ~(1 << B.south) : ~0);
+    let newPick = !heldPicks;
     for (let bit = 0; bit < 32; bit++) {
         if (!(changed & (1 << bit))) {
             continue;
@@ -1348,6 +1476,9 @@ GamepadDJ.incomingData = function(data, length) {
                 GamepadDJ.cancelCueHold(bit);
                 delete GamepadDJ.bumperAction[bit];
             }
+            continue;
+        }
+        if (GamepadDJ.navButton(bit, pressed)) {
             continue;
         }
         if (GamepadDJ.pickButton[bit] !== undefined) {

@@ -39,6 +39,15 @@ Button {
 
     onClicked: toggle.value = 1
 
+    // D-pad cursor: A toggles the loop on the press.
+    down: pressed || OD.UiState.navHeld === root
+    function navPress(isDown) {
+        if (isDown)
+            toggle.value = 1;
+    }
+    Component.onCompleted: OD.UiState.navRegister(root)
+    Component.onDestruction: OD.UiState.navUnregister(root)
+
     Mixxx.ControlProxy {
         id: toggle
 

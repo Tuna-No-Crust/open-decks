@@ -17,6 +17,15 @@ Item {
 
     signal tapped()
 
+    // D-pad cursor: A on a tappable badge taps it (on the press).
+    function navPress(down) {
+        if (down)
+            root.tapped();
+    }
+    readonly property bool navDown: OD.UiState.navHeld === root
+    Component.onCompleted: if (tappable) OD.UiState.navRegister(root)
+    Component.onDestruction: OD.UiState.navUnregister(root)
+
     implicitHeight: OD.Tokens.targetMin
     implicitWidth: Math.max(OD.Tokens.layout.wBadge, label.implicitWidth + 2 * OD.Tokens.s.s3)
 
@@ -25,9 +34,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        border.color: root.on ? root.onColor : tap.pressed ? OD.Tokens.textSecondary : OD.Tokens.edge
+        border.color: root.on ? root.onColor : tap.pressed || root.navDown ? OD.Tokens.textSecondary : OD.Tokens.edge
         border.width: root.on ? OD.Tokens.b2 : OD.Tokens.b1
-        color: tap.pressed ? OD.Tokens.raised : OD.Tokens.panel
+        color: tap.pressed || root.navDown ? OD.Tokens.raised : OD.Tokens.panel
         radius: OD.Tokens.r.r2
 
         Behavior on color { ColorAnimation { duration: OD.Tokens.durFast } }

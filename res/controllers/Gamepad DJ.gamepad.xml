@@ -139,6 +139,17 @@
                 <description>On a playing deck a bumper only cues (back to the cue point, stopped) after being held this long, so brushing it does nothing. A stopped deck cues on the press. 0 = cue on the press always.</description>
             </option>
         </group>
+        <group label="On-screen cursor (D-pad)">
+            <option
+                variable="navHoldMs"
+                type="integer"
+                min="1000"
+                max="15000"
+                default="3000"
+                label="Cursor stays (ms)">
+                <description>On Perform the D-pad moves a highlight over the on-screen buttons and A presses the one under it (A, B, X and Y are back to their usual jobs once it hides). It hides by itself this long after the last D-pad or A press; B hides it at once.</description>
+            </option>
+        </group>
         <group label="Library preview (A)">
             <option
                 variable="previewHoldMs"

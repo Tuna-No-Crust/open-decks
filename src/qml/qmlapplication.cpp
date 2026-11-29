@@ -189,6 +189,16 @@ QmlApplication::QmlApplication(
     // preview button on screen); 0 stops it.
     m_openDecksControls.push_back(std::make_unique<ControlObject>(
             ConfigKey(openDecks, QStringLiteral("preview"))));
+    // D-pad cursor over the screen's buttons (user, 2026-11-12: "make the
+    // dpad able to navigate the controls … touch screen optional except for
+    // sliders"). The gamepad script owns all three: nav = 1 while the
+    // highlight shows, nav_move = a step (1 up, 2 down, 3 left, 4 right,
+    // tapped back to 0), nav_press = A on the highlighted control (1 down,
+    // 0 up).
+    for (const char* key : {"nav", "nav_move", "nav_press"}) {
+        m_openDecksControls.push_back(std::make_unique<ControlObject>(
+                ConfigKey(openDecks, QLatin1String(key))));
+    }
 
     // Open Decks fork: the window / taskbar icon (the classic UI sets its own
     // from the compiled-in resource; the QML app reads the resource tree).

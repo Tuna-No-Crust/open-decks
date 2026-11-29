@@ -30,7 +30,20 @@ Item {
     readonly property bool atCue: loaded && cuePoint.value >= 0 && cueSeconds >= 0 &&
         Math.abs(playPosition.value * duration.value - cueSeconds) <= 0.02
     readonly property bool modeOn: (isCue && atCue) || (isPfl && pfl.value > 0)
-    readonly property bool pressed: tap.pressed
+    readonly property bool pressed: tap.pressed || OD.UiState.navHeld === root
+    // D-pad cursor: PLAY is where it appears; A acts like a finger (CUE is
+    // held while A is).
+    readonly property int navHome: isPlay ? deckNumber : 0
+    function navPress(down) {
+        if (isCue)
+            cue.value = down ? 1 : 0;
+        else if (isPlay && down)
+            play.value = play.value > 0 ? 0 : 1;
+        else if (isPfl && down)
+            pfl.value = pfl.value > 0 ? 0 : 1;
+    }
+    Component.onCompleted: OD.UiState.navRegister(root)
+    Component.onDestruction: OD.UiState.navUnregister(root)
     readonly property color ink: engaged ? OD.Tokens.ground :
         modeOn ? accent : isPfl ? OD.Tokens.textSecondary : OD.Tokens.text
 

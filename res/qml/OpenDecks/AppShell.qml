@@ -75,4 +75,40 @@ Rectangle {
             }
         }
     }
+
+    // The D-pad cursor's highlight: a ring just outside the control under it,
+    // drawn over everything (see UiState's nav*). Placed in window
+    // coordinates when it moves; nothing on these screens moves on its own.
+    Rectangle {
+        id: navRing
+
+        readonly property Item target: OD.UiState.navTarget
+        readonly property bool held: OD.UiState.navHeld !== null
+        readonly property int gap: OD.Tokens.b2 + OD.Tokens.b1
+
+        function place() {
+            if (!target)
+                return;
+            const p = target.mapToItem(root, 0, 0);
+            x = p.x - gap;
+            y = p.y - gap;
+            width = target.width + 2 * gap;
+            height = target.height + 2 * gap;
+        }
+
+        border.color: OD.Tokens.text
+        border.width: held ? OD.Tokens.b2 + OD.Tokens.b1 : OD.Tokens.b2
+        color: "transparent"
+        radius: OD.Tokens.r.r2 + gap
+        visible: OD.UiState.navOn && target !== null && target.visible
+        z: 1000
+
+        onTargetChanged: place()
+        onVisibleChanged: place()
+        Connections {
+            target: root
+            function onWidthChanged() { navRing.place(); }
+            function onHeightChanged() { navRing.place(); }
+        }
+    }
 }

@@ -32,6 +32,14 @@ Button {
     topPadding: 0
     Accessible.name: isSet ? "Hot cue " + letter.text : "Set hot cue " + letter.text
 
+    // D-pad cursor: A held = the pad held (set it, or play from it).
+    down: pressed || OD.UiState.navHeld === root
+    function navPress(isDown) {
+        activateControl.value = isDown ? 1 : 0;
+    }
+    Component.onCompleted: OD.UiState.navRegister(root)
+    Component.onDestruction: OD.UiState.navUnregister(root)
+
     onPressed: activateControl.value = 1
     onReleased: activateControl.value = 0
     onCanceled: activateControl.value = 0

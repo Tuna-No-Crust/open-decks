@@ -179,6 +179,14 @@ Item {
     Item {
         id: lock
 
+        // D-pad cursor: A toggles the lock.
+        function navPress(down) {
+            if (down)
+                OD.UiState.crossfaderLocked = !root.locked;
+        }
+        Component.onCompleted: OD.UiState.navRegister(lock)
+        Component.onDestruction: OD.UiState.navUnregister(lock)
+
         Accessible.name: root.locked ? "Unlock crossfader" : "Lock crossfader"
         Accessible.role: Accessible.Button
         anchors.right: parent.right
@@ -190,7 +198,7 @@ Item {
             anchors.fill: parent
             border.color: root.locked ? OD.Tokens.textSecondary : OD.Tokens.edge
             border.width: root.locked ? OD.Tokens.b2 : OD.Tokens.b1
-            color: lockTap.pressed ? OD.Tokens.raised : OD.Tokens.panel
+            color: lockTap.pressed || OD.UiState.navHeld === lock ? OD.Tokens.raised : OD.Tokens.panel
             radius: OD.Tokens.r.r2
 
             Behavior on color {
