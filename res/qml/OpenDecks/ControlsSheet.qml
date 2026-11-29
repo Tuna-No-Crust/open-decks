@@ -21,7 +21,7 @@ Rectangle {
         { c: "X", a: "The sticks become the channel faders: push up / down." },
         { c: "A · B · Y", a: "The sticks become the low · mid · high EQ. Hold one and press another for both." },
         { c: "After X A B Y", a: "Flick a stick to the end to slam: fader open / shut, EQ kill / back to flat. The sticks are jogs again after 1.5 s at rest." },
-        { c: "D-pad", a: "Perform: a cursor over the on-screen buttons. A presses, B hides it." }
+        { c: "D-pad", a: "Perform: a cursor over the on-screen buttons, hot cues and loops included. A presses, B hides it." }
     ]
     readonly property var browseRows: [
         { c: "Left stick", a: "Up / down through the tracks; push further to go faster. The D-pad steps one at a time." },
@@ -136,7 +136,7 @@ Rectangle {
                     }
                     Group {
                         Layout.fillWidth: true
-                        note: "Hot cues, loops, sync, key lock, vinyl mode, tempo, filter, crossfader, headphone cue, search and sort, drag to load, choosing effects."
+                        note: "Everything that slides: tempo, filter, crossfader, cue level, the FX pads. Plus search and sort, drag to load and choosing effects."
                         rows: []
                         title: "On the touchscreen only"
                     }
