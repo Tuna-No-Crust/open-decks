@@ -7,6 +7,8 @@ import "." as OD
 QtObject {
     // The crossfader lock is the same lock on the Perform and FX screens.
     property bool crossfaderLocked: true
+    // The controls table (⋯ menu) is up over the screens.
+    property bool controlsOpen: false
 
     // What the thumbs last touched: 0 none, 1 deck 1, 2 deck 2, 3 the top bar.
     // Lives in the [OpenDecks] focus control so the gamepad mapping can read it

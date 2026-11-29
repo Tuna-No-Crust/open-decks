@@ -116,7 +116,7 @@ Rectangle {
     Button {
         id: menuButton
 
-        Accessible.name: "More: fullscreen, quit"
+        Accessible.name: "More: controls, fullscreen, quit"
         height: OD.Tokens.targetMin
         width: OD.Tokens.targetMin
         x: root.blockX + OD.Tokens.layout.wMixer - OD.Tokens.s.s4 - width
@@ -178,6 +178,15 @@ Rectangle {
             contentItem: ColumnLayout {
                 spacing: OD.Tokens.s.s1
 
+                MenuRow {
+                    glyph: "?"
+                    label: OD.UiState.controlsOpen ? "Close controls" : "Controls"
+
+                    onClicked: {
+                        OD.UiState.controlsOpen = !OD.UiState.controlsOpen;
+                        menu.close();
+                    }
+                }
                 MenuRow {
                     glyph: root.fullscreen ? "⤡" : "⤢"
                     label: root.fullscreen ? "Leave fullscreen" : "Fullscreen"

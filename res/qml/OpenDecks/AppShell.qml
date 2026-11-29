@@ -74,6 +74,18 @@ Rectangle {
                 onLoaded: opened = true
             }
         }
+
+        // The controls table, over whichever screen is up.
+        OD.ControlsSheet {
+            anchors.fill: parent
+        }
+    }
+    Connections {
+        target: topBar
+
+        function onCurrentIndexChanged() {
+            OD.UiState.controlsOpen = false;
+        }
     }
 
     // The D-pad cursor's highlight: a ring just outside the control under it,
