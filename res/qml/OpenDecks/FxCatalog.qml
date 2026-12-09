@@ -82,6 +82,20 @@ QtObject {
             y: { param: 1, nfrom: 0.3, nto: 1 }, yLabel: "open",
             mixMode: 0, wet: 1, preset: { 2: 0.707, 3: 13 },
             beatsParam: 0 },
+        // Spin = not an effect unit at all: a touch on a playing deck spins
+        // the record back (or brakes it, like a turntable switched off) and
+        // the deck ends stopped (user, 2026-12-09). Mixxx's own engine.spinback
+        // / brake are script-only, so FxUnitPanel ramps scratch2 itself.
+        // The pad's left half (logical x < 0.5: the outer edge, also where a
+        // trigger squeeze lands) = back-spin, right half = brake; Y = how long.
+        // The unit stays off; the slot holds a neutral Filter in case Hold
+        // switches it on. Shares the filter id, so a relaunch shows High Pass.
+        { id: "org.mixxx.effects.filter", name: "Spin",
+            spin: { backSeconds: [0.6, 2.4], backRate: 10, brakeSeconds: [0.4, 3] },
+            x: {}, xEnds: ["back-spin", "brake"],
+            y: {}, yLabel: "length",
+            mixMode: 0, wet: 1, preset: { 1: 22050, 2: 0.707, 3: 13 },
+            beatsParam: 0 },
     ]
 
     readonly property var beatChips: [

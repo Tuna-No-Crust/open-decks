@@ -9,7 +9,8 @@ import "." as OD
 // of the effect's parameters (FxCatalog says which); the wet amount comes
 // from the catalog and the WET fader. Touching switches the unit onto the
 // deck, lifting switches it off again unless Hold is on; echoes and reverb
-// ring out first (`trail`). Roll drives the deck's slip loop roll instead.
+// ring out first (`trail`). Roll drives the deck's slip loop roll instead,
+// and Spin spins the deck back (or brakes it) with the unit left off.
 // Effect chips swap what's loaded.
 // The controller's touchpad plays the same pad through [OpenDecks] fxN_touch /
 // fxN_x / fxN_y (set by the gamepad mapping), with the same press / move /
@@ -37,7 +38,7 @@ Rectangle {
     }
     // Audible = any of the four units is switched onto this deck (Mixxx can
     // route several units to one channel; this panel only drives unit N).
-    readonly property bool active: enableOnDeck.value > 0 || othersOn
+    readonly property bool active: enableOnDeck.value > 0 || othersOn || spinning
     readonly property bool othersOn: on1.value + on2.value + on3.value > 0
     // "Hold" = the unit is on without a finger on the pad: switched on by the
     // Hold button or the controller's FX toggle (user, 2026-10-26: a lift
@@ -134,12 +135,14 @@ Rectangle {
         return axis.param ? params[axis.param] : null;
     }
     // Pad positions 0..1, read back from the parameters so the ring follows
-    // the beat chips too. Roll's X has no parameter: the last finger position.
+    // the beat chips too. Roll's X and Spin's axes have no parameter: the
+    // last finger position.
     property real rollX: 0.5
+    property real lastY: 0.5
     readonly property real xPos: !effect ? 0.5
         : (xProxy ? OD.FxCatalog.axisPosition(effect.x, xProxy.value, xProxy.parameter) : rollX)
     readonly property real yPos: effect && yProxy
-        ? OD.FxCatalog.axisPosition(effect.y, yProxy.value, yProxy.parameter) : 0.5
+        ? OD.FxCatalog.axisPosition(effect.y, yProxy.value, yProxy.parameter) : lastY
 
     function applyAxis(axis, proxy, pos) {
         if (!proxy) {
@@ -177,6 +180,69 @@ Rectangle {
         }
         if (previous > 0) {
             rollProxies[String(previous)].value = 0;
+        }
+    }
+
+    // Spin: the record is spun back (x < 0.5) or braked (x >= 0.5) by
+    // ramping the deck's scratch2 rate to 0 here (engine.spinback/brake are
+    // only reachable from controller scripts), then the deck stops. Back-spin
+    // starts at -backRate and eases out (rate x (1-t)^2), brake starts at the
+    // deck's current rate and falls linearly; Y sets the length. A stopped
+    // deck is left alone. Once started it runs out even if the effect chip
+    // changes.
+    property bool spinning: false
+    property bool spinBack: true
+    property real spinFrom: 0
+    property real spinSeconds: 1
+    property double spinStarted: 0
+    Mixxx.ControlProxy { id: deckPlay; group: root.channel; key: "play" }
+    Mixxx.ControlProxy { id: deckRateRatio; group: root.channel; key: "rate_ratio" }
+    Mixxx.ControlProxy { id: scratch2; group: root.channel; key: "scratch2" }
+    Mixxx.ControlProxy { id: scratch2Enable; group: root.channel; key: "scratch2_enable" }
+
+    function startSpin(x, y) {
+        const spec = root.effect.spin;
+        if (root.spinning) {
+            return;
+        }
+        if (deckPlay.value <= 0) {
+            OD.UiState.notify("Deck " + root.deckNumber + " is stopped — nothing to spin", root.accent);
+            return;
+        }
+        const t = Math.min(1, Math.max(0, y));
+        root.spinBack = x < 0.5;
+        const range = root.spinBack ? spec.backSeconds : spec.brakeSeconds;
+        root.spinSeconds = range[0] + t * (range[1] - range[0]);
+        root.spinFrom = root.spinBack ? -spec.backRate : (deckRateRatio.value || 1);
+        root.spinStarted = Date.now();
+        scratch2.value = root.spinFrom;
+        scratch2Enable.value = 1;
+        root.spinning = true;
+        spinTimer.start();
+    }
+    function finishSpin() {
+        spinTimer.stop();
+        root.spinning = false;
+        // Like Mixxx's brake: rate 0, stop the deck, then leave scratch mode
+        // (in that order, or the deck jumps back to normal play for a moment).
+        scratch2.value = 0;
+        deckPlay.value = 0;
+        scratch2Enable.value = 0;
+    }
+    Timer {
+        id: spinTimer
+
+        interval: 10
+        repeat: true
+
+        onTriggered: {
+            const t = (Date.now() - root.spinStarted) / (root.spinSeconds * 1000);
+            if (t >= 1) {
+                root.finishSpin();
+                return;
+            }
+            const left = 1 - t;
+            scratch2.value = root.spinFrom * (root.spinBack ? left * left : left);
         }
     }
 
@@ -221,6 +287,12 @@ Rectangle {
     // the controller's touchpad.
     function padPress() {
         OD.UiState.focusDeck(root.deckNumber);
+        if (root.effect?.spin) {
+            // Fired by padMove with the landing point (the controller's
+            // touchpad and triggers press first, then send the position).
+            root.spinArmed = true;
+            return;
+        }
         const trailing = trailTimer.running;
         endTrail(false);
         keepOnAfterLift = enableOnDeck.value > 0 && !trailing;
@@ -231,6 +303,15 @@ Rectangle {
         if (!root.effect) {
             return;
         }
+        if (root.effect.spin) {
+            root.rollX = x;
+            root.lastY = y;
+            if (root.spinArmed) {
+                root.spinArmed = false;
+                startSpin(x, y);
+            }
+            return;
+        }
         if (root.effect.x.roll) {
             root.rollX = x;
             setRoll(OD.FxCatalog.rollSize(root.effect.x, x));
@@ -239,8 +320,14 @@ Rectangle {
         }
         applyAxis(root.effect.y, root.yProxy, y);
     }
+    // A finger is down on the Spin pad and hasn't fired yet.
+    property bool spinArmed: false
     function padRelease() {
         setRoll(0);
+        if (root.effect?.spin) {
+            root.spinArmed = false;
+            return;
+        }
         if (keepOnAfterLift) {
             return;
         }
@@ -373,7 +460,8 @@ Rectangle {
             OD.Badge {
                 on: root.active
                 onColor: root.accent
-                text: root.active ? "ON · " + Math.round(mix.parameter * 100) + "% WET" : "OFF"
+                text: root.spinning ? (root.spinBack ? "SPIN" : "BRAKE")
+                    : root.active ? "ON · " + Math.round(mix.parameter * 100) + "% WET" : "OFF"
             }
         }
 
@@ -388,6 +476,7 @@ Rectangle {
             // (builds without the control: mirrored, the mapping's default).
             mirrored: root.deckNumber === 2 && (!mirrorRight.initialized || mirrorRight.value > 0)
             remoteTouched: padTouch.value > 0
+            xEnds: root.effect?.xEnds ?? null
             xLabel: root.effect?.xLabel ?? ""
             xValue: root.xPos
             yLabel: root.effect?.yLabel ?? ""
@@ -401,7 +490,8 @@ Rectangle {
         GridLayout {
             Layout.fillWidth: true
             columnSpacing: 6
-            columns: 4
+            // Two rows whatever the count (9 effects = 5 per row).
+            columns: Math.ceil(OD.FxCatalog.effects.length / 2)
             rowSpacing: 6
 
             Repeater {

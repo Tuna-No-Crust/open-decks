@@ -15,6 +15,9 @@ Rectangle {
     property bool active: false // lit up (the effect is audible)
     property string xLabel: ""
     property string yLabel: ""
+    // Instead of xLabel: [what the logical left half does, the right half];
+    // drawn at the matching edges, so a mirrored pad swaps them.
+    property var xEnds: null
     property bool remoteTouched: false
     // X runs right to left (deck 2, matching its mirrored touchpad).
     property bool mirrored: false
@@ -106,7 +109,26 @@ Rectangle {
         anchors.leftMargin: 10
         color: OD.Tokens.textMuted
         font.pixelSize: 11
-        text: "← " + root.xLabel + " →"
+        text: root.xEnds ? root.xEnds[root.mirrored ? 1 : 0] : "← " + root.xLabel + " →"
+    }
+    Text {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 8
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        color: OD.Tokens.textMuted
+        font.pixelSize: 11
+        text: root.xEnds ? root.xEnds[root.mirrored ? 0 : 1] : ""
+        visible: !!root.xEnds
+    }
+    // Split line for a pad whose halves do different things.
+    Rectangle {
+        color: OD.Tokens.textMuted
+        height: parent.height
+        opacity: 0.6
+        visible: !!root.xEnds
+        width: 2
+        x: Math.round(parent.width / 2) - 1
     }
     Text {
         anchors.right: parent.right
